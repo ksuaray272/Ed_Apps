@@ -95,6 +95,18 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
 .themebar{display:flex;align-items:center;gap:8px;justify-content:flex-end;font-size:12.5px;color:var(--muted)}
 #list input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);flex:none}
 .lt{display:flex;gap:10px;align-items:center;min-width:0}
+.tipsw{display:inline-flex;align-items:center;gap:8px;cursor:pointer;margin-right:14px;user-select:none;color:var(--text);font-weight:600}
+.tipsw input{position:absolute;opacity:0;width:1px;height:1px}
+.tipsw .track{width:36px;height:20px;border-radius:999px;background:var(--line);position:relative;transition:background .15s;flex:none}
+.tipsw .track::after{content:"";position:absolute;top:2px;left:2px;width:16px;height:16px;border-radius:50%;background:var(--surface);box-shadow:0 1px 2px rgba(0,0,0,.35);transition:transform .15s}
+.tipsw input:checked+.track{background:var(--accent)}
+.tipsw input:checked+.track::after{transform:translateX(16px)}
+.tipsw input:focus-visible+.track{outline:2px solid var(--gold);outline-offset:2px}
+#tip{position:fixed;z-index:1000;max-width:290px;padding:8px 11px;border-radius:5px;background:var(--accent);color:var(--accenttext);font:500 13px/1.4 "Source Sans 3",system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.28);pointer-events:none;opacity:0;transition:opacity .12s}
+#tip.on{opacity:1}
+.tipicon{display:none;margin-left:6px;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--accent);color:var(--accent);font:700 11px/13px Georgia,serif;text-align:center;text-transform:none;letter-spacing:0;cursor:help;vertical-align:1px}
+body.tips-on .tipicon{display:inline-block}
+.tipicon:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 </style>
 </head>
 <body>
@@ -156,7 +168,7 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
       <div class="small" style="margin-top:8px">You may submit after rereading only some parts (other graders handle the rest). Only parts you adjusted or commented on are written: F = their total, G = comments labelled by part. Ticking “Request Completely Addressed” requires every part to be adjusted first.</div>
     </div>
   </div>
-  <div id="gutter" title="Drag to resize"></div>
+  <div id="gutter"></div>
   <div id="right"><div class="rcol">
     <div class="themebar">Theme <span class="themeseg"></span></div>
     <div class="card">
@@ -186,6 +198,7 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
   </div></div>
 </div>
 
+<div id="tip" role="tooltip"></div>
 <script>
 (function(){
 "use strict";
@@ -274,11 +287,96 @@ function setTheme(t,save){
   if(save){try{localStorage.setItem('rrg-theme',t);}catch(e){}}
 }
 document.querySelectorAll('.themeseg').forEach(box=>THEMES.forEach(([k,l])=>{
-  const b=document.createElement('button'); b.dataset.t=k; b.textContent=l; b.title=l; b.onclick=()=>setTheme(k,true); box.appendChild(b);
+  const b=document.createElement('button'); b.dataset.t=k; b.textContent=l; b.dataset.tip='Switch to the '+l.toLowerCase()+' theme.'; b.onclick=()=>setTheme(k,true); box.appendChild(b);
 }));
 let t0=null; try{t0=localStorage.getItem('rrg-theme');}catch(e){}
 if(!THEMES.some(x=>x[0]===t0)) t0=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
 setTheme(t0,false);
+
+
+/* ---------- tips ---------- */
+const TIPS={
+ prevB:'Go to the previous booklet in spreadsheet order. This does not open Crowdmark.',
+ nextB:'Go to the next booklet in spreadsheet order. This does not open Crowdmark.',
+ curB:'Booklet number from column E, with its row number in the spreadsheet.',
+ prevP:'Previous question part requested in this booklet.',
+ nextP:'Next question part requested in this booklet.',
+ curP:'The question part you are grading now. Each part gets its own comment and point adjustment.',
+ openLink:'Opens this booklet’s Crowdmark link (column D) in a separate browser tab.',
+ reqbox:'The student’s reread request for this part, taken from column C. Select text here if you need to copy it.',
+ toggleFull:'Switch between this part’s text and the student’s entire request, with this part highlighted.',
+ useSel:'Replace this part’s text with whatever you have selected in the full request.',
+ addPart:'Add a question part the tool did not detect (e.g. Q5 or Q2(b)).',
+ delPart:'Remove a wrongly detected part. Click twice to confirm.',
+ comment:'Your response to the student. Saved to column G, labelled by part if the booklet has several.',
+ nochange:'Mark this part as reviewed with no point change (+0 Points).',
+ dec:'Decrease the points by 0.5 (minimum 0).',
+ inc:'Increase the points by 0.5 (maximum 10).',
+ ptval:'Type the points to add directly (0 to 10, decimals allowed, e.g. 1.25).',
+ submit:'Save this booklet’s result and go to the next pending booklet. If “Request Completely Addressed” is ticked, every part needs a decision first.',
+ gutter:'Drag left or right to resize the grading panel.',
+ prog:'How many booklets have been submitted so far.',
+ dl:'Download the uploaded spreadsheet with columns F–I filled in for submitted booklets.',
+ copyAll:'Copy every submitted evaluation as tab-separated text, ready to paste into a spreadsheet.',
+ copySel:'Copy only the submitted evaluations ticked in the “All booklets” list.',
+ incid:'Adds the sheet row and booklet number in front of each line so you can tell which booklet it belongs to.',
+ tsv:'Preview of the text that will be copied.',
+ newfile:'Go back and upload a different spreadsheet. Your saved work stays in this browser.',
+ filter:'Type part of a booklet number to narrow the list.',
+ selAll:'Tick every booklet currently shown in the list.',
+ selDone:'Tick every booklet that has been submitted.',
+ selNone:'Untick all booklets.',
+ list:'Click a booklet to open it in the grading panel. Use the checkboxes to choose booklets for “Copy selected”.'
+};
+Object.entries(TIPS).forEach(([k,v])=>{const e=$(k); if(e) e.dataset.tip=v;});
+$('cm').closest('label').dataset.tip='Tick if you added an explanation for the student in Crowdmark. Saved to column H.';
+$('done').closest('label').dataset.tip='Tick when every requested part of this booklet has been dealt with. Saved to column I; requires a decision on every part.';
+const PANELS={'Student request':'Shows the student’s request for the current question part. Use the buttons beneath to see the full text or correct the part detection.',
+ 'Your comments':'Write your response to the student for this part. It is saved in column G.',
+ 'Point adjustment':'Choose how many points this part gains: No Change, the arrows (0.5 steps), or type a value. Only this part is affected.',
+ 'Whole booklet':'These two checkboxes apply to the whole booklet and are saved to columns H and I.',
+ 'Progress':'Overview of how many booklets have been submitted.',
+ 'Export':'Get your results out: download the updated spreadsheet or copy rows to paste elsewhere.',
+ 'All booklets':'Every row of the uploaded spreadsheet. Click to open one, or tick several to copy their results.'};
+document.querySelectorAll('.card h3').forEach(h=>{
+  const key=[...Object.keys(PANELS)].find(k=>h.textContent.trim().startsWith(k)); if(!key) return;
+  const i=document.createElement('span'); i.className='tipicon'; i.tabIndex=0; i.textContent='i'; i.setAttribute('role','img'); i.setAttribute('aria-label','About this panel: '+PANELS[key]); i.dataset.tip=PANELS[key]; h.appendChild(i);
+});
+document.querySelectorAll('.themebar').forEach(bar=>{
+  const l=document.createElement('label'); l.className='tipsw'; l.dataset.tip='Show short explanations when you hover over or focus on a button, field or panel heading. On touch screens, tap the “i” icons.';
+  l.innerHTML='<input type="checkbox" role="switch" class="tipin"><span class="track"></span><span>Tips</span>';
+  bar.insertBefore(l,bar.firstChild);
+});
+let tipsOn=true; try{const v=localStorage.getItem('rrg-tips'); if(v!==null) tipsOn=v==='1';}catch(e){}
+function setTips(on,save){
+  tipsOn=on; document.body.classList.toggle('tips-on',on);
+  document.querySelectorAll('.tipin').forEach(c=>{c.checked=on;c.setAttribute('aria-checked',on);});
+  if(!on) hideTip();
+  if(save){try{localStorage.setItem('rrg-tips',on?'1':'0');}catch(e){}}
+}
+document.querySelectorAll('.tipin').forEach(c=>c.onchange=()=>setTips(c.checked,true));
+const tipEl=$('tip'); let tipT=null, tipFor=null;
+function showTip(t,delay){
+  clearTimeout(tipT);
+  tipT=setTimeout(()=>{
+    tipFor=t; tipEl.textContent=t.dataset.tip; tipEl.style.left='0px'; tipEl.style.top='0px'; tipEl.classList.add('on');
+    const r=t.getBoundingClientRect(), w=tipEl.offsetWidth, h=tipEl.offsetHeight;
+    let x=Math.min(Math.max(8,r.left+r.width/2-w/2),innerWidth-w-8);
+    let y=r.bottom+8; if(y+h>innerHeight-8) y=Math.max(8,r.top-h-8);
+    tipEl.style.left=x+'px'; tipEl.style.top=y+'px';
+    t.setAttribute('aria-describedby','tip');
+  },delay);
+}
+function hideTip(){ clearTimeout(tipT); tipEl.classList.remove('on'); if(tipFor){tipFor.removeAttribute('aria-describedby');tipFor=null;} }
+const tgt=e=>e.target.closest&&e.target.closest('[data-tip]');
+document.addEventListener('pointerover',e=>{ if(!tipsOn||e.pointerType==='touch') return; const t=tgt(e); if(t&&t!==tipFor) showTip(t,350); });
+document.addEventListener('pointerout',e=>{ const t=tgt(e); if(t&&!(e.relatedTarget&&t.contains(e.relatedTarget))) hideTip(); });
+document.addEventListener('focusin',e=>{ if(!tipsOn) return; const t=tgt(e); if(t) showTip(t,100); });
+document.addEventListener('focusout',hideTip);
+document.addEventListener('keydown',e=>{ if(e.key==='Escape') hideTip(); });
+document.addEventListener('scroll',hideTip,true);
+document.addEventListener('click',e=>{ const i=e.target.closest&&e.target.closest('.tipicon'); if(i){ if(tipFor===i) hideTip(); else showTip(i,0); } else if(e.target.closest&&!e.target.closest('[data-tip]')) hideTip(); });
+setTips(tipsOn,false);
 
 /* ---------- load file ---------- */
 async function loadFile(f){
@@ -348,7 +446,7 @@ function renderNav(){
 }
 function renderChips(){
   const r=cur(), c=$('chips'); c.textContent='';
-  r.parts.forEach((p,i)=>{ const b=document.createElement('span'); b.className='chip'+(i===r.pi?' cur':'')+(p.points!=null?' ok':''); b.textContent=(p.points!=null?'✓ ':'')+p.label; b.onclick=()=>{r.pi=i;showFull=false;renderNav();renderPart();persist();}; c.appendChild(b); });
+  r.parts.forEach((p,i)=>{ const b=document.createElement('span'); b.className='chip'+(i===r.pi?' cur':'')+(p.points!=null?' ok':''); b.textContent=(p.points!=null?'✓ ':'')+p.label; b.dataset.tip='Jump to '+p.label+(p.points!=null?' (point decision made).':' (no point decision yet).'); b.onclick=()=>{r.pi=i;showFull=false;renderNav();renderPart();persist();}; c.appendChild(b); });
 }
 function renderPart(){
   const r=cur(), p=part();
@@ -380,9 +478,9 @@ function renderSide(){
     const d=document.createElement('div'); if(i===bi) d.className='sel';
     const a=document.createElement('div'); a.className='t'; const ab=document.createElement('b'); ab.textContent='Booklet '+r.booklet; const as=document.createElement('span'); as.textContent=r.parts.map(p=>p.label).join(', '); a.append(ab,as);
     const b=document.createElement('span'); b.className='badge'+(r.submitted?' done':''); b.textContent=r.submitted?r.out[0]:'pending';
-    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=sel.has(r.row); cb.title='Select for copying';
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=sel.has(r.row); cb.dataset.tip='Tick to include this booklet when you use “Copy selected”.';
     cb.onclick=e=>e.stopPropagation(); cb.onchange=()=>{cb.checked?sel.add(r.row):sel.delete(r.row);updSel();};
-    const lt=document.createElement('span'); lt.className='lt'; lt.append(cb,a); d.append(lt,b); d.onclick=()=>goBooklet(i); L.appendChild(d);
+    const lt=document.createElement('span'); lt.className='lt'; lt.append(cb,a); d.append(lt,b); d.dataset.tip='Click to open this booklet in the grading panel. The tag on the right shows its saved result, or “pending”.'; d.onclick=()=>goBooklet(i); L.appendChild(d);
   });
   $('tsv').value=exportText('completed').text; updSel();
 }
