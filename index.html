@@ -1,6 +1,3 @@
-
-Reread tool
- · HTML
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -15,7 +12,6 @@ Reread tool
 --bg:#f3f1ec;--surface:#fff;--text:#22252b;--muted:#666b76;--line:#d9d6cc;--tint:#f8f7f3;--accent:#1f3a5f;--accenttext:#fff;--accentsoft:#e6ecf4;--gold:#a8842c;--ok:#2d6a4f;--oksoft:#e4f0ea;--warn:#8a3a1c;--warnsoft:#f8e9df;--mark:#f6e7a3;--shadow:0 1px 0 rgba(0,0,0,.03)}
 @media (prefers-color-scheme:dark){:root:not([data-theme]){color-scheme:dark;--bg:#14171c;--surface:#1c2027;--text:#e8e6df;--muted:#9a9ea8;--line:#323843;--tint:#222730;--accent:#8fb0dc;--accenttext:#10161f;--accentsoft:#243346;--gold:#d4b25a;--ok:#7fcba0;--oksoft:#1b2e26;--warn:#e0a07a;--warnsoft:#33241b;--mark:#5a4d00}}
 :root[data-theme="dark"]{color-scheme:dark;--bg:#14171c;--surface:#1c2027;--text:#e8e6df;--muted:#9a9ea8;--line:#323843;--tint:#222730;--accent:#8fb0dc;--accenttext:#10161f;--accentsoft:#243346;--gold:#d4b25a;--ok:#7fcba0;--oksoft:#1b2e26;--warn:#e0a07a;--warnsoft:#33241b;--mark:#5a4d00}
-:root[data-theme="hybrid"] #left{color-scheme:dark;--bg:#14171c;--surface:#1c2027;--text:#e8e6df;--muted:#9a9ea8;--line:#323843;--tint:#222730;--accent:#8fb0dc;--accenttext:#10161f;--accentsoft:#243346;--gold:#d4b25a;--ok:#7fcba0;--oksoft:#1b2e26;--warn:#e0a07a;--warnsoft:#33241b;--mark:#5a4d00}
 html{scroll-padding-top:env(safe-area-inset-top,0px)}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font:15px/1.55 "Source Sans 3","Source Sans Pro",system-ui,-apple-system,"Segoe UI",sans-serif}
@@ -82,8 +78,8 @@ mark{background:var(--mark);color:inherit}
 .msg{padding:9px 12px;background:var(--warnsoft);color:var(--warn);border-left:3px solid var(--warn);margin-bottom:8px}
 .msg.ok{background:var(--oksoft);color:var(--ok);border-color:var(--ok)}
 #list{max-height:52vh;overflow-y:auto;border:1px solid var(--line)}
-#list div{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
-#list div:last-child{border:0}#list div:hover{background:var(--tint)}#list div.sel{background:var(--accentsoft)}
+#list>div{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 12px;border-bottom:1px solid var(--line);cursor:pointer}
+#list>div:last-child{border:0}#list>div:hover{background:var(--tint)}#list>div.sel{background:var(--accentsoft)}
 #list .t{min-width:0}#list .t b{display:block;font-weight:600}#list .t span{font-size:12px;color:var(--muted)}
 progress{width:100%;height:8px;appearance:none;-webkit-appearance:none;border:0;background:var(--line)}
 progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress-value{background:var(--accent)}progress::-moz-progress-bar{background:var(--accent)}
@@ -97,10 +93,12 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
 .themeseg button+button{border-left:1px solid var(--line)}
 .themeseg button.on{background:var(--accent);color:var(--accenttext);font-weight:600}
 .themebar{display:flex;align-items:center;gap:8px;justify-content:flex-end;font-size:12.5px;color:var(--muted)}
+#list input[type=checkbox]{width:17px;height:17px;accent-color:var(--accent);flex:none}
+.lt{display:flex;gap:10px;align-items:center;min-width:0}
 </style>
 </head>
 <body>
- 
+
 <div id="upload"><div class="in">
   <h1>Exam Reread Request Grader</h1><div class="rule"></div>
   <div class="small" style="font-size:14px">Upload the spreadsheet of reread requests to begin.<br>Column C = request text, D = Crowdmark link, E = booklet number. Results are written to F–I.</div>
@@ -109,7 +107,7 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
   <div class="themebar" style="justify-content:center;margin-top:14px">Theme <span class="themeseg"></span></div>
   <div class="err" id="uperr"></div>
 </div></div>
- 
+
 <div id="app" class="hidden">
   <div id="left">
     <div class="card head">
@@ -170,27 +168,31 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
       <h3>Export</h3>
       <div class="row">
         <button class="primary" id="dl">Download updated spreadsheet</button>
-        <button id="copy">Copy columns F–I</button>
+        <button id="copyAll">Copy all completed</button>
+        <button id="copySel">Copy selected</button>
         <button id="newfile" class="linkbtn">Upload different file</button>
       </div>
+      <label class="small" style="display:flex;gap:6px;align-items:center;margin-top:10px"><input type="checkbox" id="incid" checked> Include sheet row and booklet number as the first two columns (recommended when copying a subset)</label>
       <div id="dlmsg" style="margin-top:10px"></div>
-      <details style="margin-top:6px"><summary class="small" style="cursor:pointer">Manual paste (tab-separated, paste at F2)</summary>
+      <details style="margin-top:6px"><summary class="small" style="cursor:pointer">Preview of copied text (tab-separated)</summary>
         <textarea id="tsv" readonly></textarea></details>
     </div>
     <div class="card">
       <div class="row between" style="margin-bottom:8px"><h3 style="margin:0">All booklets</h3>
         <input type="text" id="filter" placeholder="Filter by booklet number…" style="max-width:220px"></div>
+      <div class="row small" style="margin-bottom:8px"><button class="linkbtn" id="selAll">Select all shown</button><button class="linkbtn" id="selDone">Select completed</button><button class="linkbtn" id="selNone">Clear</button><span id="selcount" style="margin-left:auto"></span></div>
       <div id="list"></div>
     </div>
   </div></div>
 </div>
- 
+
 <script>
 (function(){
 "use strict";
 const $=id=>document.getElementById(id);
+const sel=new Set();
 let wb=null, ws=null, fileName='', rows=[], bi=0, showFull=false, storeKey='';
- 
+
 /* ---------- parsing ---------- */
 const cellText=v=>{
   if(v==null) return '';
@@ -208,7 +210,7 @@ const cellLink=v=>{
 };
 const norm=(q,l)=>'Q'+q+(l?'('+l.toLowerCase()+')':'');
 const sortKey=l=>{const m=/^Q(\d+)(?:\((\w)\))?/.exec(l);return m?(+m[1])*100+(m[2]?m[2].charCodeAt(0)-96:0):9999;};
- 
+
 const LET='[a-fA-F]';
 const HEADA=/^[ \t]*(?:[-•*][ \t]*|\d+[.)][ \t]+)?(?:Questions?|Q)[ \t]*\.?[ \t]*(\d)(?:[ \t]*\([ \t]*([a-fA-F])(?:[ \t]*[–—\-,&][ \t]*([a-fA-F]))?[ \t]*\)|([a-fA-F])(?![a-zA-Z]))?/i;
 const HEADB=/^[ \t]*(?:[-•*][ \t]*|\d+[.)][ \t]+)?(\d)[ \t]*\.?[ \t]*(?:\([ \t]*([a-fA-F])[ \t]*\)|([a-fA-F])(?=[\s,.:;)\-–—]))/;
@@ -262,22 +264,22 @@ function splitParts(text){
   return [...map.entries()].sort((a,b)=>sortKey(a[0])-sortKey(b[0]))
     .map(([label,t])=>({label,text:t,points:null,comment:'',cm:false,done:false}));
 }
- 
- 
+
+
 /* ---------- theme ---------- */
-const THEMES=[['light','Light'],['dark','Dark'],['hybrid','Hybrid']];
+const THEMES=[['light','Light'],['dark','Dark']];
 function setTheme(t,save){
   document.documentElement.setAttribute('data-theme',t);
   document.querySelectorAll('.themeseg button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
   if(save){try{localStorage.setItem('rrg-theme',t);}catch(e){}}
 }
 document.querySelectorAll('.themeseg').forEach(box=>THEMES.forEach(([k,l])=>{
-  const b=document.createElement('button'); b.dataset.t=k; b.textContent=l; b.title=k==='hybrid'?'Light page with a dark grading panel':l; b.onclick=()=>setTheme(k,true); box.appendChild(b);
+  const b=document.createElement('button'); b.dataset.t=k; b.textContent=l; b.title=l; b.onclick=()=>setTheme(k,true); box.appendChild(b);
 }));
 let t0=null; try{t0=localStorage.getItem('rrg-theme');}catch(e){}
 if(!THEMES.some(x=>x[0]===t0)) t0=(window.matchMedia&&matchMedia('(prefers-color-scheme: dark)').matches)?'dark':'light';
 setTheme(t0,false);
- 
+
 /* ---------- load file ---------- */
 async function loadFile(f){
   $('uperr').textContent='';
@@ -297,7 +299,7 @@ async function loadFile(f){
         parts:splitParts(req),pi:0,submitted:false,out:null,cm:false,done:false});
     }
     if(!rs.length) throw new Error('No data rows found. Headers should be in row 1 with requests in column C and booklets in column E.');
-    wb=w; ws=sh; rows=rs; fileName=f.name; bi=0;
+    sel.clear(); wb=w; ws=sh; rows=rs; fileName=f.name; bi=0;
     storeKey='rrg:'+f.name+':'+f.size+':'+rs.length;
     restore();
     $('upload').classList.add('hidden'); $('app').classList.remove('hidden');
@@ -311,7 +313,7 @@ const drop=$('drop');
 ['dragleave','drop'].forEach(ev=>drop.addEventListener(ev,e=>{e.preventDefault();drop.classList.remove('over');}));
 drop.addEventListener('drop',e=>{const f=e.dataTransfer.files[0]; if(f) loadFile(f);});
 $('newfile').onclick=()=>{ $('app').classList.add('hidden'); $('upload').classList.remove('hidden'); $('file').value=''; };
- 
+
 /* ---------- persistence (best effort) ---------- */
 function persist(){
   try{ localStorage.setItem(storeKey,JSON.stringify(rows.map(r=>({parts:r.parts,pi:r.pi,submitted:r.submitted,out:r.out,cm:r.cm,done:r.done})))); }catch(e){}
@@ -323,12 +325,12 @@ function restore(){
     a.forEach((x,i)=>{ if(x&&Array.isArray(x.parts)&&x.parts.length){rows[i].parts=x.parts;rows[i].pi=Math.min(x.pi||0,x.parts.length-1);rows[i].submitted=!!x.submitted;rows[i].out=x.out||null;rows[i].cm=x.cm!=null?x.cm:x.parts.some(p=>p.cm);rows[i].done=x.done!=null?x.done:x.parts.every(p=>p.done);} });
   }catch(e){}
 }
- 
+
 /* ---------- rendering ---------- */
 const cur=()=>rows[bi], part=()=>cur().parts[cur().pi];
 const fmt=n=>{const s=(Math.round(n*100)/100).toString();return s;};
 function dupInfo(r){const o=rows.filter(x=>x!==r&&x.booklet===r.booklet);return o.length?o.map(x=>'row '+x.row).join(', '):'';}
- 
+
 function renderAll(){ renderNav(); renderPart(); renderSide(); }
 function renderNav(){
   renderChips();
@@ -378,14 +380,17 @@ function renderSide(){
     const d=document.createElement('div'); if(i===bi) d.className='sel';
     const a=document.createElement('div'); a.className='t'; const ab=document.createElement('b'); ab.textContent='Booklet '+r.booklet; const as=document.createElement('span'); as.textContent=r.parts.map(p=>p.label).join(', '); a.append(ab,as);
     const b=document.createElement('span'); b.className='badge'+(r.submitted?' done':''); b.textContent=r.submitted?r.out[0]:'pending';
-    d.append(a,b); d.onclick=()=>goBooklet(i); L.appendChild(d);
+    const cb=document.createElement('input'); cb.type='checkbox'; cb.checked=sel.has(r.row); cb.title='Select for copying';
+    cb.onclick=e=>e.stopPropagation(); cb.onchange=()=>{cb.checked?sel.add(r.row):sel.delete(r.row);updSel();};
+    const lt=document.createElement('span'); lt.className='lt'; lt.append(cb,a); d.append(lt,b); d.onclick=()=>goBooklet(i); L.appendChild(d);
   });
-  $('tsv').value=buildTSV();
+  $('tsv').value=exportText('completed').text; updSel();
 }
+function updSel(){ $('selcount').textContent=sel.size+' selected'; }
 const allDecided=()=>cur().parts.every(p=>p.points!=null);
 const anyDecided=()=>cur().parts.some(p=>p.points!=null);
 const canSubmit=()=>cur().done?allDecided():anyDecided();
- 
+
 /* ---------- interactions ---------- */
 function goBooklet(i){
   if(i<0||i>=rows.length) return;
@@ -441,7 +446,7 @@ $('ptval').onchange=e=>{
   setPts(Math.round(clamp(n)*100)/100);
 };
 function flash(msg,ok){ $('status').innerHTML=''; const d=document.createElement('div'); d.className='msg'+(ok?' ok':''); d.textContent=msg; $('status').appendChild(d); }
- 
+
 /* ---------- output ---------- */
 function compute(r){
   const used=r.parts.filter(p=>p.points!=null||p.comment.trim());
@@ -464,17 +469,28 @@ $('submit').onclick=()=>{
 };
 function finalRow(r){ return r.submitted?r.out:r.existing; }
 // rows skipped on load (blank) would misalign a paste: emit blank lines for them
-function buildTSV(){
-  const q=s=>/[\t\n"]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s;
-  const byRow=new Map(rows.map(r=>[r.row,r])); const out=[];
-  for(let k=2;k<=ws.rowCount;k++){ const r=byRow.get(k); out.push(r?finalRow(r).map(q).join('\t'):'\t\t\t'); }
-  return out.join('\n');
+function exportText(mode){
+  const q=t=>/[\t\n"]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;
+  let rs,skipped=0;
+  if(mode==='selected'){ const ch=rows.filter(r=>sel.has(r.row)); rs=ch.filter(r=>r.submitted); skipped=ch.length-rs.length; }
+  else rs=rows.filter(r=>r.submitted);
+  const ids=$('incid').checked;
+  return {n:rs.length,skipped,text:rs.map(r=>[...(ids?[String(r.row),r.booklet]:[]),...r.out].map(q).join('\t')).join('\n')};
 }
-$('copy').onclick=async()=>{
-  const t=buildTSV(); const m=$('dlmsg'); m.textContent='';
-  try{ await navigator.clipboard.writeText(t); showMsg('Copied. Click cell F2 in your spreadsheet and paste.',true); }
-  catch(e){ $('tsv').closest('details').open=true; $('tsv').select(); showMsg('Clipboard blocked here — text is selected in the box below; press Ctrl/Cmd+C, then paste into F2.',false); }
-};
+async function doCopy(mode){
+  const x=exportText(mode);
+  if(!x.n){ showMsg(mode==='selected'?(sel.size?'None of the selected booklets has been submitted yet.':'No booklets selected. Tick boxes in the “All booklets” list below.'):'No completed evaluations yet.',false); return; }
+  $('tsv').value=x.text;
+  const extra=x.skipped?' ('+x.skipped+' selected booklet'+(x.skipped>1?'s':'')+' skipped: not submitted yet)':'';
+  try{ await navigator.clipboard.writeText(x.text); showMsg('Copied '+x.n+' evaluation'+(x.n>1?'s':'')+extra+'. Paste into your spreadsheet.',true); }
+  catch(e){ $('tsv').closest('details').open=true; $('tsv').select(); showMsg('Clipboard blocked here — the text is selected in the box below; press Ctrl/Cmd+C.'+extra,false); }
+}
+$('copyAll').onclick=()=>doCopy('completed');
+$('copySel').onclick=()=>doCopy('selected');
+$('incid').onchange=renderSide;
+$('selAll').onclick=()=>{const q=$('filter').value.trim();rows.forEach(r=>{if(!q||r.booklet.includes(q))sel.add(r.row);});renderSide();};
+$('selDone').onclick=()=>{rows.forEach(r=>{if(r.submitted)sel.add(r.row);});renderSide();};
+$('selNone').onclick=()=>{sel.clear();renderSide();};
 function showMsg(t,ok){const d=document.createElement('div');d.className='msg'+(ok?' ok':'');d.textContent=t;$('dlmsg').textContent='';$('dlmsg').appendChild(d);}
 $('dl').onclick=async()=>{
   try{
@@ -489,7 +505,7 @@ $('dl').onclick=async()=>{
   }catch(e){ showMsg(e&&e.code==='declined'?'Download cancelled.':'Could not create the file ('+(e.message||e.code||e)+'). Use “Copy columns F–I” instead.',false); }
 };
 $('filter').oninput=renderSide;
- 
+
 /* ---------- resizable left panel ---------- */
 (function(){
   const g=$('gutter'),l=$('left'); let on=false;
