@@ -107,6 +107,10 @@ progress::-webkit-progress-bar{background:var(--line)}progress::-webkit-progress
 .tipicon{display:none;margin-left:6px;width:16px;height:16px;border-radius:50%;border:1.5px solid var(--accent);color:var(--accent);font:700 11px/13px Georgia,serif;text-align:center;text-transform:none;letter-spacing:0;cursor:help;vertical-align:1px}
 body.tips-on .tipicon{display:inline-block}
 .tipicon:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+.qrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin-bottom:6px}
+.qrow>button{min-width:44px;text-align:left;font-weight:700;font-family:"Source Serif 4",Georgia,serif}
+.chip.sel{background:var(--accent);color:var(--accenttext);border-color:var(--accent);font-weight:600}
+#qgroups{max-height:34vh;overflow-y:auto}
 </style>
 </head>
 <body>
@@ -171,6 +175,14 @@ body.tips-on .tipicon{display:inline-block}
   <div id="gutter"></div>
   <div id="right"><div class="rcol">
     <div class="themebar">Theme <span class="themeseg"></span></div>
+    <div class="card">
+      <h3>My assignment</h3>
+      <div class="small" style="margin-bottom:8px">Pick the question parts you are grading to see only the booklets that contain them. Your spreadsheet is never changed, and colleagues see their own view.</div>
+      <div id="qgroups"></div>
+      <div class="row" style="margin-top:10px"><label class="small" style="display:flex;gap:6px;align-items:center"><input type="checkbox" id="hideoth" checked> Also hide other question parts inside each booklet</label>
+        <button class="linkbtn" id="qclear" style="margin-left:auto">Show everything</button></div>
+      <div class="small" id="qstat" style="margin-top:6px"></div>
+    </div>
     <div class="card">
       <h3>Progress</h3>
       <div class="stat"><b id="progn">0</b><span class="small" id="progtxt"></span></div>
@@ -317,7 +329,7 @@ const TIPS={
  gutter:'Drag left or right to resize the grading panel.',
  prog:'How many booklets have been submitted so far.',
  dl:'Download the uploaded spreadsheet with columns F–I filled in for submitted booklets.',
- copyAll:'Copy every submitted evaluation as tab-separated text, ready to paste into a spreadsheet.',
+ copyAll:'Copy every submitted evaluation (within your assignment filter, if one is set) as tab-separated text, ready to paste into a spreadsheet.',
  copySel:'Copy only the submitted evaluations ticked in the “All booklets” list.',
  incid:'Adds the sheet row and booklet number in front of each line so you can tell which booklet it belongs to.',
  tsv:'Preview of the text that will be copied.',
@@ -326,12 +338,15 @@ const TIPS={
  selAll:'Tick every booklet currently shown in the list.',
  selDone:'Tick every booklet that has been submitted.',
  selNone:'Untick all booklets.',
+ qclear:'Remove the filter and show every booklet and every question part.',
+ hideoth:'When ticked, parts not in your selection are hidden inside each booklet, and “Request Completely Addressed” only checks the parts you can see.',
  list:'Click a booklet to open it in the grading panel. Use the checkboxes to choose booklets for “Copy selected”.'
 };
 Object.entries(TIPS).forEach(([k,v])=>{const e=$(k); if(e) e.dataset.tip=v;});
 $('cm').closest('label').dataset.tip='Tick if you added an explanation for the student in Crowdmark. Saved to column H.';
 $('done').closest('label').dataset.tip='Tick when every requested part of this booklet has been dealt with. Saved to column I; requires a decision on every part.';
-const PANELS={'Student request':'Shows the student’s request for the current question part. Use the buttons beneath to see the full text or correct the part detection.',
+const PANELS={'My assignment':'Choose the question parts you are responsible for. Only booklets containing them appear in the app. This changes your view only, never the spreadsheet.',
+ 'Student request':'Shows the student’s request for the current question part. Use the buttons beneath to see the full text or correct the part detection.',
  'Your comments':'Write your response to the student for this part. It is saved in column G.',
  'Point adjustment':'Choose how many points this part gains: No Change, the arrows (0.5 steps), or type a value. Only this part is affected.',
  'Whole booklet':'These two checkboxes apply to the whole booklet and are saved to columns H and I.',
@@ -399,7 +414,7 @@ async function loadFile(f){
     if(!rs.length) throw new Error('No data rows found. Headers should be in row 1 with requests in column C and booklets in column E.');
     sel.clear(); wb=w; ws=sh; rows=rs; fileName=f.name; bi=0;
     storeKey='rrg:'+f.name+':'+f.size+':'+rs.length;
-    restore();
+    restore(); loadQF(); if(!matches(rows[0])) bi=visRows()[0];
     $('upload').classList.add('hidden'); $('app').classList.remove('hidden');
     renderAll();
   }catch(e){ $('uperr').textContent='Could not read that file: '+(e.message||e); }
@@ -429,16 +444,45 @@ const cur=()=>rows[bi], part=()=>cur().parts[cur().pi];
 const fmt=n=>{const s=(Math.round(n*100)/100).toString();return s;};
 function dupInfo(r){const o=rows.filter(x=>x!==r&&x.booklet===r.booklet);return o.length?o.map(x=>'row '+x.row).join(', '):'';}
 
+const qf=new Set(); let hideOther=true;
+const matches=r=>!qf.size||r.parts.some(p=>qf.has(p.label));
+function visRows(){const v=[];rows.forEach((r,i)=>{if(matches(r))v.push(i);});return v.length?v:rows.map((_,i)=>i);}
+function visParts(r){const a=r.parts.map((p,i)=>i); if(!qf.size||!hideOther) return a; const f=a.filter(i=>qf.has(r.parts[i].label)); return f.length?f:a;}
+function fixPi(r){const vp=visParts(r); if(!vp.includes(r.pi)) r.pi=vp[0];}
+function stepB(d){const v=visRows(),k=v.indexOf(bi); return v[k+d]===undefined?-1:v[k+d];}
+function stepP(d){const r=cur(),vp=visParts(r),j=vp.indexOf(r.pi); return vp[j+d]===undefined?r.pi:vp[j+d];}
+function qfKey(){return storeKey+':qf';}
+function saveQF(){try{localStorage.setItem(qfKey(),JSON.stringify({sel:[...qf],hide:hideOther}));}catch(e){}}
+function loadQF(){qf.clear();hideOther=true;try{const x=JSON.parse(localStorage.getItem(qfKey())||'null'); if(x){(x.sel||[]).forEach(l=>qf.add(l));hideOther=x.hide!==false;}}catch(e){} $('hideoth').checked=hideOther;}
+function applyFilter(){ if(!matches(cur())) bi=visRows()[0]; showFull=false; saveQF(); renderAll(); }
+function renderFilter(){
+  const cnt=new Map(); rows.forEach(r=>{new Set(r.parts.map(p=>p.label)).forEach(l=>cnt.set(l,(cnt.get(l)||0)+1));});
+  const groups=new Map();
+  [...cnt.keys()].sort((a,b)=>sortKey(a)-sortKey(b)).forEach(l=>{const m=/^Q(\d+)/.exec(l);const g=m?'Q'+m[1]:'Other';if(!groups.has(g))groups.set(g,[]);groups.get(g).push(l);});
+  const box=$('qgroups'); box.textContent='';
+  groups.forEach((labels,g)=>{
+    const row=document.createElement('div'); row.className='qrow';
+    const all=document.createElement('button'); all.className='linkbtn'; all.textContent=g+':'; all.dataset.tip='Select or clear every part of '+g+'.';
+    all.onclick=()=>{const on=labels.every(l=>qf.has(l)); labels.forEach(l=>on?qf.delete(l):qf.add(l)); applyFilter();};
+    row.appendChild(all);
+    labels.forEach(l=>{const c=document.createElement('span'); c.className='chip'+(qf.has(l)?' sel':''); c.tabIndex=0; c.setAttribute('role','checkbox'); c.setAttribute('aria-checked',qf.has(l));
+      c.textContent=l+' · '+cnt.get(l); c.dataset.tip=l+' appears in '+cnt.get(l)+' booklet'+(cnt.get(l)>1?'s':'')+'. Click to '+(qf.has(l)?'remove it from':'add it to')+' your assignment.';
+      const tg=()=>{qf.has(l)?qf.delete(l):qf.add(l);applyFilter();}; c.onclick=tg; c.onkeydown=e=>{if(e.key===' '||e.key==='Enter'){e.preventDefault();tg();}}; row.appendChild(c);});
+    box.appendChild(row);
+  });
+  const v=visRows();
+  $('qstat').textContent=qf.size?('Showing '+v.length+' of '+rows.length+' booklets · '+qf.size+' question part'+(qf.size>1?'s':'')+' selected'+(hideOther?' · other parts hidden':'')):'No filter: showing all '+rows.length+' booklets.';
+}
 function renderAll(){ renderNav(); renderPart(); renderSide(); }
 function renderNav(){
-  renderChips();
-  const r=cur(), pb=rows[bi-1], nb=rows[bi+1];
+  fixPi(cur()); renderChips();
+  const r=cur(), pb=rows[stepB(-1)], nb=rows[stepB(1)];
   $('prevB').textContent=pb?'‹  Booklet '+pb.booklet:'—'; $('prevB').disabled=!pb;
   $('nextB').textContent=nb?'Booklet '+nb.booklet+'  ›':'—'; $('nextB').disabled=!nb;
   $('curB').innerHTML='';
   const l0=document.createElement('div'); l0.className='lbl'; l0.textContent='Booklet Number'; const t=document.createElement('div'); t.className='big'; t.textContent=r.booklet;
   const bd=document.createElement('div'); bd.className='lbl'; bd.textContent='Row '+r.row+(r.submitted?' · ✓ submitted':''); $('curB').append(l0,t,bd);
-  const pp=r.parts[r.pi-1], np=r.parts[r.pi+1];
+  const pp=r.parts[stepP(-1)===r.pi?-1:stepP(-1)], np=r.parts[stepP(1)===r.pi?-1:stepP(1)];
   $('prevP').textContent=pp?'‹ '+pp.label:'—'; $('prevP').disabled=!pp;
   $('nextP').textContent=np?np.label+' ›':'—'; $('nextP').disabled=!np;
   $('curP').textContent=part().label;
@@ -446,12 +490,12 @@ function renderNav(){
 }
 function renderChips(){
   const r=cur(), c=$('chips'); c.textContent='';
-  r.parts.forEach((p,i)=>{ const b=document.createElement('span'); b.className='chip'+(i===r.pi?' cur':'')+(p.points!=null?' ok':''); b.textContent=(p.points!=null?'✓ ':'')+p.label; b.dataset.tip='Jump to '+p.label+(p.points!=null?' (point decision made).':' (no point decision yet).'); b.onclick=()=>{r.pi=i;showFull=false;renderNav();renderPart();persist();}; c.appendChild(b); });
+  visParts(r).forEach(i=>{ const p=r.parts[i]; const b=document.createElement('span'); b.className='chip'+(i===r.pi?' cur':'')+(p.points!=null?' ok':''); b.textContent=(p.points!=null?'✓ ':'')+p.label; b.dataset.tip='Jump to '+p.label+(p.points!=null?' (point decision made).':' (no point decision yet).'); b.onclick=()=>{r.pi=i;showFull=false;renderNav();renderPart();persist();}; c.appendChild(b); });
 }
 function renderPart(){
   const r=cur(), p=part();
   const d=dupInfo(r);
-  $('bookinfo').textContent=(r.existing.some(x=>x)&&!r.submitted?'File already has results for this row. ':'')+(d?'Duplicate booklet also in '+d+'. ':'')+'Part '+(r.pi+1)+' of '+r.parts.length;
+  $('bookinfo').textContent=(r.existing.some(x=>x)&&!r.submitted?'File already has results for this row. ':'')+(d?'Duplicate booklet also in '+d+'. ':'')+(()=>{const vp=visParts(r);return 'Part '+(vp.indexOf(r.pi)+1)+' of '+vp.length+(vp.length<r.parts.length?' ('+(r.parts.length-vp.length)+' other hidden by your filter)':'');})();
   const box=$('reqbox'); box.textContent='';
   if(showFull){
     const i=r.text.indexOf(p.text);
@@ -469,12 +513,12 @@ function renderPart(){
   $('status').innerHTML='';
 }
 function renderSide(){
-  const n=rows.filter(r=>r.submitted).length;
-  $('prog').max=rows.length; $('prog').value=n; $('progn').textContent=n;
-  $('progtxt').textContent='of '+rows.length+' booklets submitted';
+  const vr=visRows().map(i=>rows[i]); const n=vr.filter(r=>r.submitted).length;
+  $('prog').max=vr.length; $('prog').value=n; $('progn').textContent=n;
+  $('progtxt').textContent='of '+vr.length+' booklets submitted'+(qf.size?' (your assignment)':''); renderFilter();
   const q=$('filter').value.trim(); const L=$('list'); L.textContent='';
   rows.forEach((r,i)=>{
-    if(q&&!r.booklet.includes(q)) return;
+    if((q&&!r.booklet.includes(q))||!matches(r)) return;
     const d=document.createElement('div'); if(i===bi) d.className='sel';
     const a=document.createElement('div'); a.className='t'; const ab=document.createElement('b'); ab.textContent='Booklet '+r.booklet; const as=document.createElement('span'); as.textContent=r.parts.map(p=>p.label).join(', '); a.append(ab,as);
     const b=document.createElement('span'); b.className='badge'+(r.submitted?' done':''); b.textContent=r.submitted?r.out[0]:'pending';
@@ -485,7 +529,7 @@ function renderSide(){
   $('tsv').value=exportText('completed').text; updSel();
 }
 function updSel(){ $('selcount').textContent=sel.size+' selected'; }
-const allDecided=()=>cur().parts.every(p=>p.points!=null);
+const allDecided=()=>visParts(cur()).every(i=>cur().parts[i].points!=null);
 const anyDecided=()=>cur().parts.some(p=>p.points!=null);
 const canSubmit=()=>cur().done?allDecided():anyDecided();
 
@@ -495,11 +539,11 @@ function goBooklet(i){
   bi=i; showFull=false; renderAll(); persist();
   $('left').scrollTop=0;
 }
-$('prevB').onclick=()=>goBooklet(bi-1);
-$('nextB').onclick=()=>goBooklet(bi+1);
+$('prevB').onclick=()=>goBooklet(stepB(-1));
+$('nextB').onclick=()=>goBooklet(stepB(1));
 $('openLink').onclick=()=>{ if(cur().link) window.open(cur().link,'crowdmark','noopener'); else flash('No link in column D for this row.'); };
-$('prevP').onclick=()=>{cur().pi--;showFull=false;renderNav();renderPart();persist();};
-$('nextP').onclick=()=>{cur().pi++;showFull=false;renderNav();renderPart();persist();};
+$('prevP').onclick=()=>{cur().pi=stepP(-1);showFull=false;renderNav();renderPart();persist();};
+$('nextP').onclick=()=>{cur().pi=stepP(1);showFull=false;renderNav();renderPart();persist();};
 $('toggleFull').onclick=()=>{showFull=!showFull;renderPart();};
 $('useSel').onclick=()=>{
   const s=window.getSelection(); const t=s?s.toString().trim():'';
@@ -515,7 +559,7 @@ function doAdd(){
   r.parts=r.parts.filter(p=>!(p.label==='General'&&!p.comment&&p.points==null));
   r.parts.push({label,text:r.text.trim(),points:null,comment:'',cm:false,done:false});
   r.parts.sort((a,b)=>sortKey(a.label)-sortKey(b.label));
-  r.pi=r.parts.findIndex(p=>p.label===label);
+  r.pi=r.parts.findIndex(p=>p.label===label); if(qf.size){qf.add(label);saveQF();}
   $('newLabel').value=''; $('addRow').classList.add('hidden'); renderAll(); persist();
 }
 $('addOk').onclick=doAdd; $('newLabel').onkeydown=e=>{if(e.key==='Enter')doAdd();};
@@ -558,11 +602,12 @@ function compute(r){
 $('submit').onclick=()=>{
   const r=cur();
   if(r.done){
-    const miss=r.parts.filter(p=>p.points==null).map(p=>p.label);
-    if(miss.length){ flash('“Request Completely Addressed” is ticked, so every part needs a point adjustment (or No Change). Missing: '+miss.join(', ')+'. Untick it if you are only rereading some parts.'); return; }
+    const miss=visParts(r).map(i=>r.parts[i]).filter(p=>p.points==null).map(p=>p.label);
+    if(miss.length){ flash('“Request Completely Addressed” is ticked, so every part shown here needs a point adjustment (or No Change). Missing: '+miss.join(', ')+'. Untick it if you are only rereading some parts.'); return; }
   } else if(!anyDecided()){ flash('Choose a point adjustment (or No Change) for at least one question part.'); return; }
   r.out=compute(r); r.submitted=true; persist();
-  if(bi<rows.length-1){ const n=rows.findIndex((x,i)=>i>bi&&!x.submitted); goBooklet(n>=0?n:bi+1); flash('Saved booklet '+r.booklet+' → '+r.out[0],true); }
+  const v=visRows(), k=v.indexOf(bi);
+  if(k<v.length-1){ const n=v.find((i,kk)=>kk>k&&!rows[i].submitted); goBooklet(n!==undefined?n:v[k+1]); flash('Saved booklet '+r.booklet+' → '+r.out[0],true); }
   else { renderAll(); flash('Saved booklet '+r.booklet+' → '+r.out[0]+'. That was the last row.',true); }
 };
 function finalRow(r){ return r.submitted?r.out:r.existing; }
@@ -571,7 +616,7 @@ function exportText(mode){
   const q=t=>/[\t\n"]/.test(t)?'"'+t.replace(/"/g,'""')+'"':t;
   let rs,skipped=0;
   if(mode==='selected'){ const ch=rows.filter(r=>sel.has(r.row)); rs=ch.filter(r=>r.submitted); skipped=ch.length-rs.length; }
-  else rs=rows.filter(r=>r.submitted);
+  else rs=rows.filter(r=>r.submitted&&matches(r));
   const ids=$('incid').checked;
   return {n:rs.length,skipped,text:rs.map(r=>[...(ids?[String(r.row),r.booklet]:[]),...r.out].map(q).join('\t')).join('\n')};
 }
@@ -586,8 +631,10 @@ async function doCopy(mode){
 $('copyAll').onclick=()=>doCopy('completed');
 $('copySel').onclick=()=>doCopy('selected');
 $('incid').onchange=renderSide;
-$('selAll').onclick=()=>{const q=$('filter').value.trim();rows.forEach(r=>{if(!q||r.booklet.includes(q))sel.add(r.row);});renderSide();};
-$('selDone').onclick=()=>{rows.forEach(r=>{if(r.submitted)sel.add(r.row);});renderSide();};
+$('hideoth').onchange=e=>{hideOther=e.target.checked;applyFilter();};
+$('qclear').onclick=()=>{qf.clear();applyFilter();};
+$('selAll').onclick=()=>{const q=$('filter').value.trim();rows.forEach(r=>{if((!q||r.booklet.includes(q))&&matches(r))sel.add(r.row);});renderSide();};
+$('selDone').onclick=()=>{rows.forEach(r=>{if(r.submitted&&matches(r))sel.add(r.row);});renderSide();};
 $('selNone').onclick=()=>{sel.clear();renderSide();};
 function showMsg(t,ok){const d=document.createElement('div');d.className='msg'+(ok?' ok':'');d.textContent=t;$('dlmsg').textContent='';$('dlmsg').appendChild(d);}
 $('dl').onclick=async()=>{
